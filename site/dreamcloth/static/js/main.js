@@ -9,16 +9,17 @@ const sync = () => {
 };
 btn.hidden = false;
 btn.addEventListener('click', () => { on = !on; sync(); });
-new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; sync(); }).observe(document.querySelector('#top .band'));
+new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; sync(); }).observe(document.querySelector('#top .clips'));
 sync();
 
 // Section nav: anchors that are not on the page (single-section preview) are ignored.
 const nav = document.getElementById('secnav'), list = nav.querySelector('ul');
-const items = [...nav.querySelectorAll('li:not(.home) a')].map(a => [a, document.getElementById(a.hash.slice(1))]).filter(i => i[1]);
+const items = [...nav.querySelectorAll('li a')].map(a => [a, document.getElementById(a.hash.slice(1))]).filter(i => i[1]);
 let cur = null, queued = false, pin = null;
 // A clicked link stays marked until the reader scrolls: the last sections may be too short to reach the top.
 const mark = () => {
   queued = false;
+  nav.classList.toggle('scrolled', scrollY > 8);
   let now = null;
   for (const [a, t] of items) if (t.getBoundingClientRect().top <= innerHeight * 0.3) now = a;
   if (items.length && scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) now = items[items.length - 1][0];
@@ -33,7 +34,9 @@ const queue = () => { if (!queued) { queued = true; requestAnimationFrame(mark);
 items.forEach(([a]) => a.addEventListener('click', () => { pin = a; queue(); }));
 // Jump instead of smooth-scrolling: the page is long, and a slow device can drop the animated scroll.
 nav.addEventListener('click', e => {
-  if (!e.target.closest('a')) return;
+  const a = e.target.closest('a');
+  if (!a) return;
+  if (a.classList.contains('home')) { pin = null; queue(); }
   const root = document.documentElement;
   root.style.scrollBehavior = 'auto';
   setTimeout(() => { root.style.scrollBehavior = ''; }, 300);
@@ -54,6 +57,25 @@ list.addEventListener('focusin', e => {
 })();
 /* ---- 02 ---- */
 (()=>{
+/* ==== CHAPTERS: [label, start in seconds]. PLACEHOLDER TIMES, edit to match the final video. ==== */
+const CHAPTERS = [['Problem', 0], ['Scene', 15.6], ['Simulator', 32.7], ['Video model', 49.2], ['Four renders', 62.6], ['Contrast', 75.6], ['Optimization', 94.2], ['Results', 109.5]];
+/* ==== end CHAPTERS ==== */
+{
+ const v=document.querySelector('#video video'),box=document.querySelector('#video .chapters');
+ const chips=CHAPTERS.map(([name,t])=>{
+  const b=document.createElement('button'),s=document.createElement('span');b.type='button';
+  s.className='t';s.textContent=Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+  b.append(s,name);
+  b.addEventListener('click',()=>{want=t;mark(t);if(v.readyState>0)seek();v.play().catch(()=>{})});
+  return b});
+ let want=null;
+ const seek=()=>{if(want!==null){v.currentTime=want;want=null}};
+ const mark=t=>{let k=-1;CHAPTERS.forEach((c,i)=>{if(t>=c[1]-.05)k=i});chips.forEach((b,i)=>i===k?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'))};
+ v.addEventListener('loadedmetadata',seek); // a chip may be clicked before anything has loaded
+ v.addEventListener('timeupdate',()=>{if(want===null&&!v.seeking)mark(v.currentTime)});
+ v.addEventListener('seeked',()=>mark(v.currentTime));
+ box.append(...chips);box.hidden=false;
+}
 const root=document.getElementById('overview'),fig=root.querySelector('figure'),steps=root.querySelector('.steps'),
  dim=root.querySelector('.dim'),crops=root.querySelector('.crops'),NS='http://www.w3.org/2000/svg',SRC='static/img/fig/overview.webp';
 // Regions in the diagram's own pixels (2400 x 1374). hole: area kept clear. crop: [x,y,w,h] views enlarged on phones.
@@ -125,6 +147,7 @@ new ResizeObserver(fit).observe(sc);
 /* ---- 05 ---- */
 (()=>{
 const root=document.getElementById('simulator');if(!root)return;
+if(matchMedia('(max-width:640px)').matches)document.querySelector('#idea .terms').open=false;
 /*SIM*/
 // Extended position-based dynamics (XPBD) cape on a turning dress form. SI-like units, y up. Not the paper's MPM solver.
 function makeSim(){
@@ -304,7 +327,7 @@ const gs=$$('button[data-g]'),frames=$$('.r-row img'),play=$('#r-play');
 gs.forEach(b=>b.addEventListener('click',()=>{
   const g=b.dataset.g;press(gs,b);
   frames.forEach(i=>{const {k,f}=i.dataset;i.src=`static/img/s06/${g}_${f}_${k}.webp`;i.alt=`${k==='gt'?'Ground truth':'DreamCloth rollout'}, ${b.textContent}, frame ${f} of 5`});
-  $$('.r-side [data-for]').forEach(p=>{p.hidden=p.dataset.for!==g});
+  $$('.r-foot [data-for]').forEach(p=>{p.hidden=p.dataset.for!==g});
   play.href=`static/video/${g}.mp4`;$('.r-id').textContent=g;
 }));
 
@@ -342,12 +365,12 @@ $$('.z-box').forEach(box=>{
 const zs=$$('button[data-z]');
 zs.forEach(b=>b.addEventListener('click',()=>{press(zs,b);$$('.z-item').forEach(i=>i.classList.toggle('on',i.dataset.zi===b.dataset.z))}));
 // narrow screens scroll the strip sideways: open on frames 3 and 4, with frame 2 peeking in
-const strip=$('.r-scroll');if(strip.scrollWidth>strip.clientWidth)strip.scrollLeft=$('.r-row img:nth-child(3)').offsetLeft-$('.r-row').offsetLeft-28;
+const strip=$('.r-scroll');if(strip.scrollWidth>strip.clientWidth)strip.scrollLeft=$('.r-row img:nth-child(3)').offsetLeft-$('.r-row img').offsetLeft-28;
 
 })();
 /* ---- 07 ---- */
 (()=>{
-const S=document.getElementById('results'),box=S.querySelector('.chart'),svg=box.querySelector('svg'),NS='http://www.w3.org/2000/svg';
+const S=document.getElementById('results'),box=S.querySelector('.chart'),ctl=S.querySelector('.ctl'),plot=box.querySelector('.plot'),svg=plot.querySelector('svg'),NS='http://www.w3.org/2000/svg';
 const M={
  cd:{i:0,n:'Chamfer distance (CD) ×10³',lo:1,d:'distance to the ground-truth surface',ax:{'ActorsHQ':[0,1.2,.3],'4D-DRESS':[0,.6,.15]},f:1},
  mcd:{i:1,n:'Masked Chamfer distance ×10³',lo:1,d:'Chamfer distance on garment regions only',ax:{'ActorsHQ':[0,2.4,.6],'4D-DRESS':[0,1.2,.3]},f:1},
@@ -362,27 +385,30 @@ const el=(t,a,p,s)=>{const e=document.createElementNS(NS,t);for(const k in a)e.s
 const calm=matchMedia('(prefers-reduced-motion:reduce)'),TOP=8,ORD=['','first','second','third','fourth','fifth','sixth','seventh','last'];
 const axis=el('g',{'aria-hidden':'true'},svg),rowsG=el('g',{'aria-hidden':'true'},svg),rows={};
 Object.values(D).flat().forEach(r=>{if(rows[r.n])return;const g=el('g',{opacity:0},rowsG),ours=/ours/.test(r.n),bs=/base/.test(r.n);
- rows[r.n]={g,p:el('path',{class:'mk-'+(bs?'s':r.g)},g),name:el('text',{class:ours?'best':''},g,r.n+(bs?' (baseline)':'')),val:el('text',{class:'val'},g),dl:el('text',{class:'dl'},g),s:null}});
+ g.setAttribute('class','row'+(ours?' us':''));
+ rows[r.n]={g,hit:el('rect',{class:'hit'},g),gd:el('line',{class:'gd'},g),p:el('path',{class:'mk-'+(bs?'s':r.g)},g),name:el('text',{class:ours?'best':''},g,r.n+(bs?' (baseline)':'')),val:el('text',{class:'val'},g),dl:el('text',{class:'dl'},g),s:null}});
 let ds='ActorsHQ',m='cd',raf=0;
 const paint=(R,s)=>{const r=Math.min(s.r,(s.b-s.a)/2),l=Math.min(s.l,(s.b-s.a)/2),h=s.h/2;
  R.g.setAttribute('transform',`translate(0 ${s.y.toFixed(2)})`);R.g.setAttribute('opacity',s.o);
  R.p.setAttribute('d',`M${s.a+l} ${-h}H${s.b-r}A${r} ${r} 0 0 1 ${s.b} ${r-h}V${h-r}A${r} ${r} 0 0 1 ${s.b-r} ${h}H${s.a+l}A${l} ${l} 0 0 1 ${s.a} ${h-l}V${l-h}A${l} ${l} 0 0 1 ${s.a+l} ${-h}Z`);
  R.val.setAttribute('x',s.b+8);R.dl.setAttribute('x',s.b+8+R.vw+8);R.s=s};
 function draw(move){
- const W=box.clientWidth;if(!W)return;
- const k=M[m],[a0,a1,st]=k.ax[ds],narrow=W<560,H=narrow?424:352,L=narrow?0:252,Rt=W-58,x=v=>L+(narrow&&!k.lo?14:0)+(v-a0)/(a1-a0)*(Rt-L-(narrow&&!k.lo?14:0));
+ const W=plot.clientWidth;if(!W)return;
+ const k=M[m],[a0,a1,st]=k.ax[ds],narrow=W<560,H=ds==='ActorsHQ'?(narrow?424:352):(narrow?290:240),L=narrow?0:272,Rt=W-(narrow?58:72),x=v=>L+(narrow&&!k.lo?14:0)+(v-a0)/(a1-a0)*(Rt-L-(narrow&&!k.lo?14:0));
  const list=D[ds].map(r=>({...r,x:+r.v[k.i]})).sort((p,q)=>k.lo?p.x-q.x:q.x-p.x),n=list.length,pitch=H/n;
  svg.setAttribute('viewBox',`0 0 ${W} ${TOP+H+50}`);svg.setAttribute('height',TOP+H+50);
  axis.textContent='';
  for(let i=0,c=Math.round((a1-a0)/st);i<=c;i++){const v=a0+i*st,X=x(v);
   el('line',{x1:X,x2:X,y1:TOP,y2:TOP+H,class:i||!k.lo?'grid':'base'},axis);
   el('text',{x:X,y:TOP+H+18,class:'tick','text-anchor':i||!narrow||!k.lo?'middle':'start'},axis,v===0?'0':v.toFixed(st===.15?2:k.f))}
- el('text',{x:narrow?0:L,y:TOP+H+40,class:'axn'},axis,k.lo?'Bars start at zero; % is change from base SDS':`Axis starts at ${a0.toFixed(k.f)}, not zero`);
+ el('text',{x:narrow?0:L,y:TOP+H+40,class:'axn'},axis,k.lo?'Bars start at zero'+(narrow?'; change is vs base SDS':''):(narrow?'Axis':'Dots, because the axis')+` starts at ${a0.toFixed(k.f)}, not zero`+(narrow?'; change is vs base SDS':''));
  const to={};
  const base=list.find(r=>/base/.test(r.n)).x;
  list.forEach((r,i)=>{const R=rows[r.n],X=x(r.x);R.val.textContent=r.v[k.i];R.vw=R.val.getComputedTextLength();R.dl.setAttribute('y',narrow?14:5);
-  // change against base SDS, on the error metrics only
-  R.dl.textContent='';if(k.lo&&r.g==='o'&&r.x!==base){const c=Math.round((r.x/base-1)*100);R.dl.textContent=(c<0?'\u2212':'+')+Math.abs(c)+'%'}R.name.setAttribute('x',0);R.name.setAttribute('y',narrow?-7:5);R.val.setAttribute('y',narrow?14:5);R.p.setAttribute('transform',narrow?'translate(0 9)':'');
+  // change against base SDS: percent for the error metrics, absolute for the others
+  const hh=pitch-4;R.hit.setAttribute('x',-8);R.hit.setAttribute('y',-hh/2);R.hit.setAttribute('width',W+16);R.hit.setAttribute('height',hh);R.hit.setAttribute('rx',8);
+  for(const [q,v] of [['x1',L],['x2',W],['y1',narrow?9:0],['y2',narrow?9:0]])R.gd.setAttribute(q,v);R.gd.setAttribute('visibility',k.lo?'hidden':'visible');
+  R.dl.textContent='';if(r.g==='o'&&!/base/.test(r.n)){const dp=(r.v[k.i].split('.')[1]||'').length,q=k.lo?Math.round((r.x/base-1)*100):+(r.x-base).toFixed(dp);R.dl.textContent=(q?(q<0?'\u2212':'+')+(k.lo?Math.abs(q)+'%':Math.abs(q).toFixed(dp)):'no change')+(narrow?'':q?' vs base SDS':' from base SDS')}R.name.setAttribute('x',0);R.name.setAttribute('y',narrow?-7:5);R.val.setAttribute('y',narrow?14:5);R.p.setAttribute('transform',narrow?'translate(0 9)':'');
   to[r.n]=k.lo?{a:L,b:X,h:narrow?12:18,r:4,l:0,y:TOP+pitch*(i+.5),o:1}:{a:X-6.5,b:X+6.5,h:13,r:6.5,l:6.5,y:TOP+pitch*(i+.5),o:1}});
  cancelAnimationFrame(raf);
  const go=Object.entries(rows).map(([nm,R])=>{const t=to[nm]||{...(R.s||{a:L,b:L+1,h:12,r:0,l:0,y:TOP}),o:0};return[R,R.s&&R.s.o>0?R.s:{...t,o:0},t]});
@@ -394,11 +420,11 @@ function draw(move){
  const say=`On ${ds}, DreamCloth with FSD and annealing reaches ${o.v[k.i]}, ${ORD[rank===n?8:rank]} of ${n===8?'eight':'five'}. Base SDS reaches ${b.v[k.i]}; the best method, ${list[0].n}, reaches ${list[0].v[k.i]}.`,sy=box.querySelector('.say');
  if(sy.textContent!==say)sy.textContent=say;
 }
-box.querySelectorAll('.seg').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ctl.querySelectorAll('.seg').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.ds)ds=b.dataset.ds;else m=b.dataset.m;
  g.querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',q===b));draw(true)}));
-box.hidden=false;draw();document.fonts.ready.then(()=>draw());
-let w=box.clientWidth;new ResizeObserver(()=>{if(box.clientWidth!==w){w=box.clientWidth;draw()}}).observe(box);
+ctl.hidden=box.hidden=false;draw();document.fonts.ready.then(()=>draw());
+let w=plot.clientWidth;new ResizeObserver(()=>{if(plot.clientWidth!==w){w=plot.clientWidth;draw()}}).observe(plot);
 
 })();
 /* ---- 08 ---- */
@@ -415,7 +441,7 @@ function chart(box,o){
  const draw=()=>{
   const W=Math.floor(box.clientWidth);if(!W||W===last)return;last=W;
   const had=box.contains(document.activeElement);
-  const narrow=W<460,TX=narrow?0:o.tw,L=o.gutter+TX,R=narrow?(o.right||50):o.wide||64,LH=o.pick?(narrow?42:26):24,HH=narrow?26:0,GG=narrow?8:12;
+  const narrow=W<460,TX=narrow?0:o.tw,L=o.gutter+TX,R=narrow?(o.right||50):o.wide||64,LH=o.pick?(narrow?42:25):23,HH=narrow?26:0,GG=narrow?8:11;
   const f=o.log?Math.log:v=>v,[a,b]=o.domain.map(f),X=v=>L+(f(v)-a)/(b-a)*(W-L-R);
   const H=o.groups.reduce((s,g)=>s+HH+g.lanes.length*LH+GG,0),S=el('svg',{width:W,height:H+48,viewBox:`0 0 ${W} ${H+48}`,role:o.pick?'radiogroup':'img','aria-label':o.label});
   for(const t of (narrow&&o.few||o.ticks).filter((_,i)=>W>=320||i%2===0)){el('line',{class:'grid',x1:X(t),x2:X(t),y1:HH,y2:H},S);el('text',{x:X(t),y:H+18,'text-anchor':'middle'},S,String(t))}
@@ -452,7 +478,7 @@ function chart(box,o){
  draw();new ResizeObserver(draw).observe(box);
 }
 
-chart($('abl-c1'),{tw:52,right:104,wide:104,few:[.2,.3,.4],gutter:104,domain:[.2,.46],ticks:[.2,.25,.3,.35,.4,.45],axis:'Held-out CD (×10³), axis starts at 0.2',
+chart($('abl-c1'),{tw:52,right:114,wide:104,few:[.2,.3,.4],gutter:104,domain:[.2,.46],ticks:[.2,.25,.3,.35,.4,.45],axis:'Held-out CD (×10³), axis starts at 0.2',
  label:'Held-out Chamfer distance with four, three and two renders on three sequences. Values are in the table below.',
  groups:rows('abl-t1').map(({r,c})=>{const s=r.cells[1].hasAttribute('data-spsa'),n=i=>parseFloat(c[i]);return{title:c[0],ref:n(3),lanes:[
   {label:'Four renders',v:n(3),text:c[3],color:RED},
@@ -468,12 +494,12 @@ const runs=rows('abl-t2').map(({c})=>{
   aria:`${c[0]}, ${c[1]}: geometry error ${c[2]}, strain error ${c[3]}, sign agreement ${c[4]}. ${none?'':`Density ${c[5]}, stiffness ${c[6]} pascals, thickness ${c[7]}. `}${verdict}`}});
 const models=[...new Set(runs.map(r=>r.model))];
 read.hidden=false;
-chart($('abl-c2'),{tw:134,gutter:124,right:64,few:[.01,.02,.04,.07],log:true,domain:[.0055,.075],ticks:[.006,.01,.02,.04,.07],axis:'Geometry error (log scale)',label:'Runs by video model and guidance strategy',start:runs.findIndex(r=>r.model==='PhyWorld'),
+chart($('abl-c2'),{tw:134,gutter:124,right:64,few:[.01,.02,.07],log:true,domain:[.0055,.075],ticks:[.006,.01,.02,.04,.07],axis:'Geometry error (log scale)',label:'Runs by video model and guidance strategy',start:runs.findIndex(r=>r.model==='PhyWorld'),
  groups:models.map(m=>({title:m,lanes:runs.filter(r=>r.model===m)})),
  pick(d){read.querySelectorAll('[data-f]').forEach(e=>e.textContent=d[e.dataset.f]);
   read.querySelectorAll('.rng').forEach(e=>{const k=e.dataset.p,[a,b]=LIM[k],u=e.querySelector('u');e.querySelector(':scope>b').textContent=d.none?'not reported':d.p[k];u.hidden=d.none;u.style.display=d.none?'none':'';u.style.left=(d.p[k]-a)/(b-a)*100+'%'})}});
 
-chart($('abl-c3'),{tw:84,right:84,wide:92,gutter:134,domain:[.36,.54],ticks:[.4,.45,.5],axis:'Held-out CD (×10³), axis starts at 0.36',
+chart($('abl-c3'),{tw:84,few:[.4,.5],right:84,wide:92,gutter:134,domain:[.36,.54],ticks:[.4,.45,.5],axis:'Held-out CD (×10³), axis starts at 0.36',
  label:'Held-out Chamfer distance for plain SDS with mid (0.395), mid-to-low (0.402) and uniform (0.528) noise, with four-branch FSD at 0.405 and 0.375 with annealing.',
  groups:[{title:'Plain SDS',lanes:rows('abl-t3').filter(({r})=>r.dataset.l).map(({r,c})=>({label:r.dataset.l,v:+c[4],text:c[4],note:{'0.395':'best','0.528':'worst'}[c[4]]}))},
  {title:'FSD',lanes:[{label:'With annealing',v:.375,text:'0.375',color:RED},{label:'Without annealing',v:.405,text:'0.405',color:RED}]}]});
@@ -505,7 +531,7 @@ btn.addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText(pre.textContent);ok=true}
   catch{select();try{ok=document.execCommand('copy')}catch{}if(ok)getSelection().removeAllRanges()}
   btn.textContent=say.textContent=ok?'Copied':'Selected, press Ctrl+C';
-  clearTimeout(t);t=setTimeout(()=>{btn.textContent='Copy BibTeX';say.textContent=''},2500);
+  clearTimeout(t);t=setTimeout(()=>{btn.textContent='Copy';say.textContent=''},2500);
 });
 
 })();

@@ -1,0 +1,156 @@
+WEBVTT
+
+00:00.400 --> 00:04.758
+To simulate how clothing moves on a person,
+you need the garment's material:
+
+00:04.758 --> 00:07.453
+its density, stiffness,
+thickness and friction.
+
+00:07.713 --> 00:10.788
+Current methods estimate these
+from calibrated capture,
+
+00:10.788 --> 00:12.801
+tracking the garment in every frame.
+
+00:13.061 --> 00:15.052
+DreamCloth does not track the garment.
+
+00:15.967 --> 00:18.980
+We start with multi-view
+images of a clothed person.
+
+00:19.240 --> 00:22.901
+From them, we fit a body model
+and a 3D Gaussian avatar.
+
+00:23.161 --> 00:25.186
+Renders of the avatar are segmented,
+
+00:25.186 --> 00:28.506
+and every view votes on which
+points belong to the garment.
+
+00:28.766 --> 00:32.209
+The result is a body to collide with,
+and a garment to simulate.
+
+00:33.133 --> 00:36.499
+Next, a material point method
+simulator moves the garment.
+
+00:36.759 --> 00:39.894
+Particles on the cloth
+carry mass and deformation.
+
+00:39.894 --> 00:43.655
+A background grid resolves forces
+and contact with the body.
+
+00:43.915 --> 00:46.211
+Four numbers control the outcome: density,
+
+00:46.211 --> 00:48.670
+stretching stiffness,
+thickness and friction.
+
+00:49.600 --> 00:50.782
+Which numbers are right?
+
+00:51.042 --> 00:53.877
+A frozen video model can
+score a rendered rollout,
+
+00:53.877 --> 00:56.428
+by how far it is from
+what the model expects.
+
+00:56.688 --> 00:58.223
+But that score is confounded.
+
+00:58.483 --> 01:02.133
+It also reacts to how the garment looks,
+and to how the body moves.
+
+01:03.033 --> 01:04.772
+So we render the scene four times.
+
+01:05.032 --> 01:06.398
+Moving, with the garment.
+
+01:06.658 --> 01:08.100
+Held still, with the garment.
+
+01:08.360 --> 01:09.458
+Moving, without it.
+
+01:09.718 --> 01:11.087
+And held still, without it.
+
+01:11.347 --> 01:15.091
+All four share the same camera,
+the same noise, and the same prompt.
+
+01:16.000 --> 01:19.695
+Now we combine the four scores:
+plus, minus, minus, plus.
+
+01:19.955 --> 01:21.136
+The constant cancels.
+
+01:21.396 --> 01:22.555
+Appearance cancels.
+
+01:22.815 --> 01:24.144
+Body motion cancels.
+
+01:24.404 --> 01:27.672
+What remains is the interaction
+between garment and motion.
+
+01:27.932 --> 01:30.735
+This is Factored Score Distillation, or FSD.
+
+01:30.735 --> 01:33.665
+Only the first render
+depends on the material.
+
+01:34.567 --> 01:38.160
+To update the material,
+we never differentiate through the simulator.
+
+01:38.420 --> 01:40.499
+Each step runs one baseline rollout,
+
+01:40.499 --> 01:43.040
+and four more that each nudge one parameter.
+
+01:43.300 --> 01:46.201
+Finite differences turn the
+losses into a gradient,
+
+01:46.201 --> 01:48.988
+and the loop repeats for
+five hundred iterations.
+
+01:49.900 --> 01:53.101
+On held-out motion,
+FSD lowers geometry error by
+
+01:53.101 --> 01:56.836
+nineteen to twenty percent
+over base score distillation.
+
+01:57.096 --> 02:00.420
+The strongest capture-based
+method is still more accurate,
+
+02:00.420 --> 02:03.228
+and good motion does not
+prove a unique material.
+
+02:03.488 --> 02:07.831
+DreamCloth: behavioral system identification,
+from multi-view video.
